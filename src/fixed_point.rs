@@ -1,6 +1,6 @@
 //! Banach fixed point theorem: contractions have unique fixed points.
 
-use crate::banach_space::{compute_norm, BanachElement, NormType};
+use crate::banach_space::{compute_norm, NormType};
 use crate::bounded_operator::BoundedOperator;
 use nalgebra::{DMatrix, DVector};
 use serde::{Deserialize, Serialize};
@@ -38,20 +38,30 @@ impl ContractionMapping {
         }
     }
 
-    /// Apply the contraction: T(x) = Ax + b.
+    /// Apply the mapping: T(x) = Ax + b. All NaN if the sizes do not fit.
     pub fn apply(&self, x: &DVector<f64>) -> DVector<f64> {
+        let n = self.matrix.nrows();
+        if self.matrix.ncols() != x.len() || self.bias.len() != n {
+            return DVector::from_element(n, f64::NAN);
+        }
         &self.matrix * x + &self.bias
     }
 
-    /// Compute the contraction constant (operator norm of the matrix part).
-    /// For T to be a contraction, this must be < 1.
+    /// A Lipschitz constant of T in its norm: the operator norm for L1, L2 and
+    /// L-infinity, and for other p the Riesz-Thorin upper bound
+    /// ||A||_1^(1/p) ||A||_inf^(1-1/p). NaN if not known.
     pub fn contraction_constant(&self) -> f64 {
-        let op = BoundedOperator::new(
-            self.matrix.clone(),
-            self.norm_type.clone(),
-            self.norm_type.clone(),
-        );
-        op.operator_norm_l2()
+        if self.matrix.nrows() != self.matrix.ncols() || self.bias.len() != self.matrix.nrows() {
+            return f64::NAN;
+        }
+        let norm =
+            |kind: NormType| BoundedOperator::new(self.matrix.clone(), kind, kind).operator_norm(0);
+        match self.norm_type {
+            NormType::Lp(p) if p != 1.0 && p != 2.0 && p >= 1.0 && p.is_finite() => {
+                norm(NormType::L1).powf(1.0 / p) * norm(NormType::LInf).powf(1.0 - 1.0 / p)
+            }
+            kind => norm(kind),
+        }
     }
 
     /// Check if this is actually a contraction.
@@ -72,22 +82,28 @@ impl ContractionMapping {
         let mut converged = false;
         let mut iterations = 0;
 
-        for i in 0..max_iterations {
+        let contraction = self.is_contraction();
+        // the error history is kept in memory, so the iterations are capped
+        for i in 0..max_iterations.min(1_000_000) {
             let x_next = self.apply(&x);
             let diff = &x_next - &x;
             let error = compute_norm(&diff, &self.norm_type);
             error_history.push(error);
             iterations = i + 1;
 
+            if error.is_nan() {
+                break;
+            }
             if error < tolerance {
-                converged = true;
+                // a small step only means convergence for a contraction
+                converged = contraction;
                 x = x_next;
                 break;
             }
             x = x_next;
         }
 
-        let final_error = error_history.last().copied().unwrap_or(0.0);
+        let final_error = error_history.last().copied().unwrap_or(f64::NAN);
 
         FixedPointResult {
             fixed_point: x,
@@ -101,9 +117,15 @@ impl ContractionMapping {
     /// Compute the exact fixed point analytically: (I - A)^{-1} * b.
     pub fn exact_fixed_point(&self) -> Option<DVector<f64>> {
         let n = self.matrix.nrows();
+        if self.matrix.ncols() != n || self.bias.len() != n {
+            return None;
+        }
         let identity = DMatrix::identity(n, n);
         let i_minus_a = &identity - &self.matrix;
-        i_minus_a.try_inverse().map(|inv| inv * &self.bias)
+        i_minus_a
+            .try_inverse()
+            .map(|inv| inv * &self.bias)
+            .filter(|x| x.iter().all(|v| v.is_finite()))
     }
 }
 
@@ -145,8 +167,9 @@ pub fn verify_uniqueness(
         .map(|r| r.fixed_point)
         .collect();
 
-    if fixed_points.len() < 2 {
-        return true;
+    // every start must have converged, and there must be two to compare
+    if fixed_points.len() < 2 || fixed_points.len() != initial_points.len() {
+        return false;
     }
 
     let first = &fixed_points[0];

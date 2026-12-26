@@ -24,8 +24,11 @@ impl BoundedOperator {
         }
     }
 
-    /// Apply the operator to a vector.
+    /// Apply the operator to a vector: T(x). All NaN if the size is wrong.
     pub fn apply(&self, x: &DVector<f64>) -> DVector<f64> {
+        if x.len() != self.ncols() {
+            return DVector::from_element(self.nrows(), f64::NAN);
+        }
         &self.matrix * x
     }
 
@@ -34,7 +37,7 @@ impl BoundedOperator {
         let result = self.apply(&x.data);
         BanachElement {
             data: result,
-            norm_type: self.codomain_norm.clone(),
+            norm_type: self.codomain_norm,
         }
     }
 
@@ -48,52 +51,55 @@ impl BoundedOperator {
         self.matrix.ncols()
     }
 
-    /// Compute the operator norm: ‖T‖ = sup_{‖x‖=1} ‖Tx‖.
-    /// Estimated via sampling over unit vectors.
-    pub fn operator_norm(&self, samples: usize) -> f64 {
-        let mut max_norm = 0.0_f64;
-        let n = self.ncols();
-        for _ in 0..samples {
-            // Generate random unit vector (not truly random, use deterministic)
-            let mut v = DVector::zeros(n);
-            for i in 0..n {
-                v[i] = 1.0;
-                let norm = compute_norm(&v, &self.domain_norm);
-                if norm > 1e-10 {
-                    let unit = &v / norm;
-                    let result = self.apply(&unit);
-                    let result_norm = compute_norm(&result, &self.codomain_norm);
-                    max_norm = max_norm.max(result_norm);
-                }
-                v[i] = -1.0;
-                let norm = compute_norm(&v, &self.domain_norm);
-                if norm > 1e-10 {
-                    let unit = &v / norm;
-                    let result = self.apply(&unit);
-                    let result_norm = compute_norm(&result, &self.codomain_norm);
-                    max_norm = max_norm.max(result_norm);
-                }
-                v[i] = 0.0;
-            }
-            // Also try all-ones
-            for i in 0..n {
-                v[i] = 1.0;
-            }
-            let norm = compute_norm(&v, &self.domain_norm);
-            if norm > 1e-10 {
-                let unit = &v / norm;
-                let result = self.apply(&unit);
-                let result_norm = compute_norm(&result, &self.codomain_norm);
-                max_norm = max_norm.max(result_norm);
-            }
+    /// The operator norm, sup ||Tx|| / ||x||, between the two norms.
+    ///
+    /// Exact for: domain L1; codomain L-infinity; L2 to L2; domain
+    /// L-infinity with at most 20 columns; L2 to L1 with at most 20 rows.
+    /// Anything else is not computed and gives NaN. `samples` is not used.
+    pub fn operator_norm(&self, _samples: usize) -> f64 {
+        let (p, q) = (exponent(&self.domain_norm), exponent(&self.codomain_norm));
+        let (m, n) = (self.nrows(), self.ncols());
+        if !(p >= 1.0 && q >= 1.0) || self.matrix.iter().any(|v| !v.is_finite()) {
+            return f64::NAN;
         }
-        max_norm
+        if m == 0 || n == 0 {
+            return 0.0;
+        }
+        let largest = |values: &mut dyn Iterator<Item = f64>| values.fold(0.0f64, f64::max);
+        let signs = |bits: u32, len: usize| {
+            DVector::from_fn(len, |i, _| if bits >> i & 1 == 1 { -1.0 } else { 1.0 })
+        };
+        if p == 1.0 {
+            // the extreme points of the L1 ball are the unit vectors
+            largest(
+                &mut (0..n).map(|j| {
+                    compute_norm(&self.matrix.column(j).into_owned(), &self.codomain_norm)
+                }),
+            )
+        } else if q.is_infinite() {
+            // the largest dual norm of a row
+            let dual = NormType::Lp(1.0 / (1.0 - 1.0 / p));
+            largest(&mut (0..m).map(|i| compute_norm(&self.matrix.row(i).transpose(), &dual)))
+        } else if p == 2.0 && q == 2.0 {
+            self.operator_norm_l2()
+        } else if p.is_infinite() && n <= 20 {
+            // the extreme points of the cube are the sign vectors
+            largest(
+                &mut (0..1u32 << n)
+                    .map(|b| compute_norm(&(&self.matrix * signs(b, n)), &self.codomain_norm)),
+            )
+        } else if p == 2.0 && q == 1.0 && m <= 20 {
+            let transposed = self.matrix.transpose();
+            largest(&mut (0..1u32 << m).map(|b| (&transposed * signs(b, m)).norm()))
+        } else {
+            f64::NAN
+        }
     }
 
-    /// Exact operator norm for the L2 norm via singular values.
+    /// Operator norm from L2 to L2: the largest singular value. NaN if the
+    /// matrix is not finite or the iteration does not finish.
     pub fn operator_norm_l2(&self) -> f64 {
-        let svd = self.matrix.clone().svd(true, true);
-        svd.singular_values[0]
+        singular_values(&self.matrix).map_or(f64::NAN, |s| s.into_iter().fold(0.0, f64::max))
     }
 
     /// Compose two operators: S ∘ T.
@@ -104,8 +110,8 @@ impl BoundedOperator {
         let product = &self.matrix * &other.matrix;
         Ok(BoundedOperator::new(
             product,
-            other.domain_norm.clone(),
-            self.codomain_norm.clone(),
+            other.domain_norm,
+            self.codomain_norm,
         ))
     }
 
@@ -116,8 +122,8 @@ impl BoundedOperator {
         }
         Ok(BoundedOperator::new(
             &self.matrix + &other.matrix,
-            self.domain_norm.clone(),
-            self.codomain_norm.clone(),
+            self.domain_norm,
+            self.codomain_norm,
         ))
     }
 
@@ -125,14 +131,14 @@ impl BoundedOperator {
     pub fn scale(&self, scalar: f64) -> BoundedOperator {
         BoundedOperator::new(
             self.matrix.scale(scalar),
-            self.domain_norm.clone(),
-            self.codomain_norm.clone(),
+            self.domain_norm,
+            self.codomain_norm,
         )
     }
 
     /// Identity operator.
     pub fn identity(n: usize, norm: NormType) -> Self {
-        Self::new(DMatrix::identity(n, n), norm.clone(), norm)
+        Self::new(DMatrix::identity(n, n), norm, norm)
     }
 
     /// Zero operator.
@@ -160,6 +166,32 @@ impl BoundedOperator {
         let x_norm = compute_norm(x, &self.domain_norm);
         tx_norm <= op_norm * x_norm + 1e-8
     }
+}
+
+fn exponent(norm: &NormType) -> f64 {
+    match norm {
+        NormType::L1 => 1.0,
+        NormType::L2 => 2.0,
+        NormType::LInf => f64::INFINITY,
+        NormType::Lp(p) => *p,
+    }
+}
+
+/// Singular values, or `None` for a non-finite matrix or no convergence.
+pub(crate) fn singular_values(m: &DMatrix<f64>) -> Option<Vec<f64>> {
+    if m.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    if m.nrows() == 0 || m.ncols() == 0 {
+        return Some(Vec::new());
+    }
+    let svd = m.clone().try_svd(false, false, f64::EPSILON, 10_000)?;
+    Some(svd.singular_values.iter().copied().collect())
+}
+
+/// Number of singular values above 1e-10.
+pub(crate) fn rank(m: &DMatrix<f64>) -> Option<usize> {
+    Some(singular_values(m)?.iter().filter(|s| **s > 1e-10).count())
 }
 
 #[cfg(test)]

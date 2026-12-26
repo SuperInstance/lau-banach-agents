@@ -63,11 +63,7 @@ impl GraphOperator {
     /// Verify: closed graph ⟹ bounded.
     /// Test by checking ‖Tx‖ ≤ C·‖x‖ for unit vectors.
     pub fn verify_closed_graph_theorem(&self) -> ClosedGraphResult {
-        let op = BoundedOperator::new(
-            self.matrix.clone(),
-            self.domain_norm.clone(),
-            self.codomain_norm.clone(),
-        );
+        let op = BoundedOperator::new(self.matrix.clone(), self.domain_norm, self.codomain_norm);
         let op_norm = op.operator_norm_l2();
 
         ClosedGraphResult {

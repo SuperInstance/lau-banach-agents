@@ -23,8 +23,9 @@ impl DualSpace {
 
     /// A functional in the dual space.
     pub fn functional(&self, coefficients: Vec<f64>) -> LinearFunctional {
-        assert_eq!(coefficients.len(), self.dimension);
-        LinearFunctional::new(coefficients, self.dual_norm_type())
+        // the functional carries the norm of the space it acts on; its
+        // `dual_norm` is then the norm in the dual space
+        LinearFunctional::new(coefficients, self.norm_type)
     }
 
     /// The dual norm type.
@@ -59,55 +60,60 @@ impl DualSpace {
     }
 }
 
-/// Annihilator of a subspace M ⊂ X: M⊥ = {f ∈ X* : f(m) = 0 for all m ∈ M}.
+/// A basis of the functionals that vanish on the span of `subspace_basis`,
+/// by Gram-Schmidt. An error if a vector has the wrong size or is not finite,
+/// or the dimension is above 2000.
 pub fn annihilator(
     subspace_basis: &[DVector<f64>],
     dimension: usize,
     norm_type: NormType,
-) -> Vec<LinearFunctional> {
-    // Find all f such that f(b) = 0 for all basis vectors b.
-    // f(b) = c^T b = 0 means c is orthogonal to all basis vectors.
-    if subspace_basis.is_empty() {
-        // Annihilator is the whole dual space
-        return (0..dimension)
-            .map(|i| {
-                let mut coeffs = vec![0.0; dimension];
-                coeffs[i] = 1.0;
-                LinearFunctional::new(coeffs, norm_type.clone())
-            })
-            .collect();
+) -> Result<Vec<LinearFunctional>, String> {
+    if dimension > 2000 {
+        return Err("dimension above 2000".into());
     }
-
-    // Build matrix B where rows are basis vectors
-    let k = subspace_basis.len();
-    let n = dimension;
-    let mut b_matrix = vec![0.0; k * n];
-    for (i, v) in subspace_basis.iter().enumerate() {
-        for j in 0..n {
-            b_matrix[i * n + j] = v[j];
+    if subspace_basis
+        .iter()
+        .any(|v| v.len() != dimension || v.iter().any(|x| !x.is_finite()))
+    {
+        return Err("basis vectors must be finite and of the space's dimension".into());
+    }
+    let mut basis: Vec<DVector<f64>> = Vec::new();
+    let extend = |basis: &mut Vec<DVector<f64>>, v: DVector<f64>| {
+        let top = v.amax();
+        if top == 0.0 {
+            return false;
         }
-    }
-    let b = nalgebra::DMatrix::from_row_slice(k, n, &b_matrix);
-
-    // Find null space of B (vectors c such that Bc = 0)
-    let rank = b.rank(1e-10);
-    let svd = b.svd(true, true);
-    let nullity = n - rank;
-
-    // Approximate: return basis for null space
-    let mut annihilators = Vec::new();
-    for col in 0..nullity {
-        let mut coeffs = vec![0.0; n];
-        // Use right singular vectors corresponding to zero singular values
-        if let Some(vt) = &svd.v_t {
-            for row in 0..n {
-                coeffs[row] = vt[(n - nullity + col, row)];
+        let mut r = v / top;
+        let size = r.norm();
+        for _ in 0..2 {
+            for q in basis.iter() {
+                let along = q.dot(&r);
+                r -= q * along;
             }
         }
-        annihilators.push(LinearFunctional::new(coeffs, norm_type.clone()));
+        let left = r.norm();
+        let new = left > 1e-10 * size;
+        if new {
+            basis.push(r / left);
+        }
+        new
+    };
+    for v in subspace_basis {
+        extend(&mut basis, v.clone());
     }
-
-    annihilators
+    let mut out = Vec::new();
+    for i in 0..dimension {
+        let mut unit = DVector::zeros(dimension);
+        unit[i] = 1.0;
+        if extend(&mut basis, unit) {
+            let q = &basis[basis.len() - 1];
+            out.push(LinearFunctional::new(
+                q.iter().copied().collect(),
+                norm_type,
+            ));
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -164,7 +170,7 @@ mod tests {
 
     #[test]
     fn test_annihilator_empty() {
-        let an = annihilator(&[], 3, NormType::L2);
+        let an = annihilator(&[], 3, NormType::L2).unwrap();
         assert_eq!(an.len(), 3);
     }
 }

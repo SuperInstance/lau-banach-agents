@@ -1,8 +1,7 @@
 //! Banach space: complete normed vector space.
 
-use nalgebra::{DMatrix, DVector, RealField};
+use nalgebra::DVector;
 use serde::{Deserialize, Serialize};
-use std::fmt;
 
 /// A norm type for Banach spaces.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -60,7 +59,7 @@ impl BanachElement {
         }
         Ok(Self {
             data: &self.data + &other.data,
-            norm_type: self.norm_type.clone(),
+            norm_type: self.norm_type,
         })
     }
 
@@ -68,7 +67,7 @@ impl BanachElement {
     pub fn scale(&self, scalar: f64) -> Self {
         Self {
             data: &self.data * scalar,
-            norm_type: self.norm_type.clone(),
+            norm_type: self.norm_type,
         }
     }
 
@@ -79,7 +78,7 @@ impl BanachElement {
         }
         Ok(Self {
             data: &self.data - &other.data,
-            norm_type: self.norm_type.clone(),
+            norm_type: self.norm_type,
         })
     }
 
@@ -90,23 +89,30 @@ impl BanachElement {
     }
 }
 
-/// Compute norm of a vector under a given norm type.
+/// Compute the norm of a vector. NaN if an entry is NaN or `p` is below 1.
 pub fn compute_norm(v: &DVector<f64>, norm_type: &NormType) -> f64 {
-    match norm_type {
-        NormType::L1 => v.iter().map(|x| x.abs()).sum(),
-        NormType::L2 => v.iter().map(|x| x * x).sum::<f64>().sqrt(),
-        NormType::LInf => v.iter().map(|x| x.abs()).fold(0.0_f64, f64::max),
-        NormType::Lp(p) => {
-            let sum: f64 = v.iter().map(|x| x.abs().powf(*p)).sum();
-            sum.powf(1.0 / p)
-        }
+    let p = match norm_type {
+        NormType::L1 => 1.0,
+        NormType::L2 => 2.0,
+        NormType::LInf => f64::INFINITY,
+        NormType::Lp(p) => *p,
+    };
+    if !(p >= 1.0) || v.iter().any(|x| x.is_nan()) {
+        return f64::NAN;
     }
+    // scale by the largest entry so that powers cannot overflow
+    let top = v.iter().fold(0.0f64, |a, x| a.max(x.abs()));
+    if top == 0.0 || top.is_infinite() || p.is_infinite() {
+        return top;
+    }
+    let sum: f64 = v.iter().map(|x| (x.abs() / top).powf(p)).sum();
+    top * sum.powf(1.0 / p)
 }
 
 /// Verify the triangle inequality: ‖x + y‖ ≤ ‖x‖ + ‖y‖.
 pub fn triangle_inequality(x: &BanachElement, y: &BanachElement) -> bool {
     if let Ok(sum) = x.add(y) {
-        sum.norm() <= x.norm() + y.norm() + 1e-10
+        sum.norm() <= (x.norm() + y.norm()) * (1.0 + 1e-10) + 1e-10
     } else {
         false
     }
@@ -115,7 +121,7 @@ pub fn triangle_inequality(x: &BanachElement, y: &BanachElement) -> bool {
 /// Verify absolute homogeneity: ‖αx‖ = |α|‖x‖.
 pub fn absolute_homogeneity(x: &BanachElement, alpha: f64) -> bool {
     let scaled = x.scale(alpha);
-    (scaled.norm() - alpha.abs() * x.norm()).abs() < 1e-10
+    (scaled.norm() - alpha.abs() * x.norm()).abs() <= 1e-10 * (1.0 + scaled.norm())
 }
 
 /// Verify positive definiteness: ‖x‖ = 0 ⟺ x = 0.
@@ -138,24 +144,20 @@ impl CauchySequence {
         Self { elements }
     }
 
-    /// Check if this is actually a Cauchy sequence.
-    /// For all ε > 0, there exists N such that for all m,n > N: ‖x_m - x_n‖ < ε.
+    /// Are the last ten elements (or all of them) within `epsilon` of each
+    /// other? This looks at a finite list, not at a limit. False with fewer
+    /// than two elements or with mixed dimensions.
     pub fn is_cauchy(&self, epsilon: f64) -> bool {
-        if self.elements.len() < 2 {
-            return true;
-        }
         let n = self.elements.len();
-        // Check tail pairs
-        for i in (n.saturating_sub(10))..n {
-            for j in (i + 1)..n {
-                if let Ok(dist) = self.elements[i].distance(&self.elements[j]) {
-                    if dist >= epsilon {
-                        return false;
-                    }
-                }
-            }
+        if n < 2 {
+            return false;
         }
-        true
+        let tail = &self.elements[n.saturating_sub(10)..];
+        tail.iter().enumerate().all(|(i, x)| {
+            tail[i + 1..]
+                .iter()
+                .all(|y| matches!(x.distance(y), Ok(d) if d < epsilon))
+        })
     }
 
     /// Compute the limit (last element as approximation for convergent sequences).
@@ -167,10 +169,6 @@ impl CauchySequence {
 /// Verify completeness: every Cauchy sequence converges in the space.
 /// In finite dimensions, all norms are equivalent so the space is complete.
 pub fn verify_completeness(sequence: &CauchySequence, epsilon: f64) -> bool {
-    if sequence.elements.is_empty() {
-        return true;
-    }
-    // In finite dimensions, Cauchy sequences always converge
     sequence.is_cauchy(epsilon)
 }
 

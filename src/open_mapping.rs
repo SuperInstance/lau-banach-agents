@@ -1,8 +1,6 @@
 //! Open mapping theorem: surjective bounded operators are open maps.
 
-use crate::banach_space::NormType;
 use crate::bounded_operator::BoundedOperator;
-use nalgebra::{DMatrix, DVector};
 
 /// Verify the open mapping theorem: if T: X → Y is a surjective bounded linear
 /// operator between Banach spaces, then T is an open map (maps open sets to open sets).
@@ -12,23 +10,23 @@ pub fn verify_open_mapping(operator: &BoundedOperator) -> OpenMappingResult {
 
     // A bounded operator is open iff it's surjective
     // For matrices: surjective iff rank = m (full row rank)
-    let rank = operator.matrix.rank(1e-10);
-    let is_surjective = rank == m;
+    let rank = crate::bounded_operator::rank(&operator.matrix).unwrap_or(0);
+    let is_surjective = rank == m && operator.matrix.iter().all(|v| v.is_finite());
 
     // An open map maps the open unit ball to a neighborhood of 0 in Y
     // This means: there exists δ > 0 such that δ·B_Y ⊂ T(B_X)
-    let min_singular = {
-        let svd = operator.matrix.clone().svd(false, false);
-        svd.singular_values
-            .iter()
-            .filter(|s| **s > 1e-10)
-            .fold(f64::INFINITY, |a, &b| a.min(b))
-    };
+    let values = crate::bounded_operator::singular_values(&operator.matrix);
+    let known = values.is_some();
+    let min_singular = values.map_or(f64::NAN, |v| {
+        v.into_iter()
+            .filter(|s| *s > 1e-10)
+            .fold(f64::INFINITY, f64::min)
+    });
 
     OpenMappingResult {
         is_surjective,
         rank,
-        is_open_map: is_surjective && min_singular > 0.0,
+        is_open_map: is_surjective && known && min_singular > 0.0,
         min_singular_value: min_singular,
     }
 }
@@ -47,30 +45,18 @@ pub fn bounded_inverse(operator: &BoundedOperator) -> Option<f64> {
         return None;
     }
 
-    let rank = operator.matrix.rank(1e-10);
-    if rank != operator.nrows() {
-        return None;
-    }
-
-    let svd = operator.matrix.clone().svd(false, false);
-    let min_sv = svd
-        .singular_values
-        .iter()
-        .cloned()
-        .fold(f64::INFINITY, f64::min);
-
-    if min_sv < 1e-10 {
-        return None;
-    }
-
-    // ‖T⁻¹‖ = 1/σ_min
-    Some(1.0 / min_sv)
+    let values = crate::bounded_operator::singular_values(&operator.matrix)?;
+    let min_sv = values.into_iter().fold(f64::INFINITY, f64::min);
+    // an empty operator has no inverse norm
+    (min_sv >= 1e-10 && min_sv.is_finite()).then(|| 1.0 / min_sv)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::banach_space::NormType;
     use approx::assert_relative_eq;
+    use nalgebra::DMatrix;
 
     #[test]
     fn test_surjective_operator_is_open() {

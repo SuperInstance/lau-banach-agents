@@ -1,9 +1,11 @@
 [package]
 name = "lau-banach-agents"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Banach space theory for agents — functional analysis framework"
+description = "Finite-dimensional matrix illustrations of functional analysis: norms, contraction iteration, linear functionals"
 license = "MIT"
+repository = "https://github.com/SuperInstance/lau-banach-agents"
+exclude = ["AGENT.md", "CLAUDE.md", "memory/", "target/"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

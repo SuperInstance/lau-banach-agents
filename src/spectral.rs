@@ -2,7 +2,7 @@
 
 use crate::banach_space::NormType;
 use crate::bounded_operator::BoundedOperator;
-use nalgebra::{ComplexField, DMatrix, DVector};
+use nalgebra::{ComplexField, DMatrix};
 use serde::{Deserialize, Serialize};
 
 /// Spectral analysis of a bounded linear operator.
@@ -19,14 +19,24 @@ pub struct SpectralAnalysis {
 impl SpectralAnalysis {
     /// Perform spectral analysis of a matrix operator.
     pub fn analyze(matrix: &DMatrix<f64>) -> Self {
-        let eigen = matrix.complex_eigenvalues();
-        let spectral_radius = eigen.iter().map(|e| e.norm()).fold(0.0_f64, f64::max);
+        let eigen = eigenvalues(matrix);
+        let spectral_radius =
+            eigen.iter().map(|e| e.norm()).fold(
+                0.0_f64,
+                |a, b| {
+                    if b.is_nan() {
+                        b
+                    } else {
+                        a.max(b)
+                    }
+                },
+            );
 
         let op = BoundedOperator::new(matrix.clone(), NormType::L2, NormType::L2);
         let operator_norm = op.operator_norm_l2();
 
         Self {
-            eigenvalues: eigen.iter().cloned().collect(),
+            eigenvalues: eigen,
             spectral_radius,
             operator_norm,
         }
@@ -36,7 +46,10 @@ impl SpectralAnalysis {
     pub fn verify_spectral_radius_formula(&self, matrix: &DMatrix<f64>, max_power: usize) -> bool {
         let _n = matrix.nrows();
         let mut current = matrix.clone();
-        for k in 1..=max_power {
+        for k in 1..=max_power.min(1000) {
+            if matrix.nrows() != matrix.ncols() {
+                break;
+            }
             let op = BoundedOperator::new(current.clone(), NormType::L2, NormType::L2);
             let norm_n = op.operator_norm_l2();
             let root = norm_n.powf(1.0 / k as f64);
@@ -55,6 +68,9 @@ impl SpectralAnalysis {
 
     /// Check if the operator is normal: T*T = TT*.
     pub fn is_normal(matrix: &DMatrix<f64>) -> bool {
+        if matrix.nrows() != matrix.ncols() {
+            return false;
+        }
         let t_star = matrix.transpose();
         let left = matrix * &t_star;
         let right = &t_star * matrix;
@@ -84,7 +100,25 @@ impl SpectralAnalysis {
 
     /// Resolvent set: ℂ \ σ(T).
     pub fn is_in_resolvent(&self, lambda: num_complex::Complex64) -> bool {
-        !self.eigenvalues.iter().any(|e| (e - lambda).norm() < 1e-10)
+        !self.eigenvalues.iter().any(|e| e.re.is_nan())
+            && !self.eigenvalues.iter().any(|e| (e - lambda).norm() < 1e-10)
+    }
+}
+
+/// Eigenvalues with a bounded iteration; NaN if the matrix is not square and
+/// finite or the iteration does not finish.
+fn eigenvalues(m: &DMatrix<f64>) -> Vec<num_complex::Complex64> {
+    let n = m.nrows();
+    let unknown = vec![num_complex::Complex64::new(f64::NAN, f64::NAN); n];
+    if n != m.ncols() || m.iter().any(|v| !v.is_finite()) {
+        return unknown;
+    }
+    if n == 0 {
+        return Vec::new();
+    }
+    match nalgebra::Schur::try_new(m.clone(), f64::EPSILON, 100_000) {
+        Some(s) => s.complex_eigenvalues().iter().copied().collect(),
+        None => unknown,
     }
 }
 
@@ -92,6 +126,7 @@ impl SpectralAnalysis {
 mod tests {
     use super::*;
     use approx::assert_relative_eq;
+    use nalgebra::DVector;
 
     #[test]
     fn test_eigenvalues_diagonal() {
