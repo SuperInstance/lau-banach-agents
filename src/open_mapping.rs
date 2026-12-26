@@ -48,7 +48,7 @@ pub fn bounded_inverse(operator: &BoundedOperator) -> Option<f64> {
     let values = crate::bounded_operator::singular_values(&operator.matrix)?;
     let min_sv = values.into_iter().fold(f64::INFINITY, f64::min);
     // an empty operator has no inverse norm
-    (min_sv >= 1e-10 && min_sv.is_finite()).then(|| 1.0 / min_sv)
+    (min_sv >= 1e-10 && min_sv.is_finite()).then_some(1.0 / min_sv)
 }
 
 #[cfg(test)]
