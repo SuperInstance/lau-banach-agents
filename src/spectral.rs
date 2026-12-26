@@ -1,9 +1,9 @@
 //! Spectral theory: spectrum of bounded operators, spectral radius formula.
 
-use nalgebra::{DMatrix, DVector, ComplexField};
-use serde::{Serialize, Deserialize};
-use crate::bounded_operator::BoundedOperator;
 use crate::banach_space::NormType;
+use crate::bounded_operator::BoundedOperator;
+use nalgebra::{ComplexField, DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// Spectral analysis of a bounded linear operator.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -77,7 +77,9 @@ impl SpectralAnalysis {
         if matrix.nrows() != matrix.ncols() {
             return false;
         }
-        (matrix - matrix.transpose()).iter().all(|v| v.abs() < 1e-10)
+        (matrix - matrix.transpose())
+            .iter()
+            .all(|v| v.abs() < 1e-10)
     }
 
     /// Resolvent set: ℂ \ σ(T).

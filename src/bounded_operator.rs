@@ -1,8 +1,8 @@
 //! Bounded linear operators: ‖T‖ = sup‖Tx‖/‖x‖.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
-use crate::banach_space::{BanachElement, NormType, compute_norm};
+use crate::banach_space::{compute_norm, BanachElement, NormType};
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// A bounded linear operator T: X → Y between Banach spaces.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -17,7 +17,11 @@ pub struct BoundedOperator {
 
 impl BoundedOperator {
     pub fn new(matrix: DMatrix<f64>, domain_norm: NormType, codomain_norm: NormType) -> Self {
-        Self { matrix, domain_norm, codomain_norm }
+        Self {
+            matrix,
+            domain_norm,
+            codomain_norm,
+        }
     }
 
     /// Apply the operator to a vector.
@@ -28,14 +32,21 @@ impl BoundedOperator {
     /// Apply to a BanachElement.
     pub fn apply_element(&self, x: &BanachElement) -> BanachElement {
         let result = self.apply(&x.data);
-        BanachElement { data: result, norm_type: self.codomain_norm.clone() }
+        BanachElement {
+            data: result,
+            norm_type: self.codomain_norm.clone(),
+        }
     }
 
     /// Number of rows (codomain dimension).
-    pub fn nrows(&self) -> usize { self.matrix.nrows() }
+    pub fn nrows(&self) -> usize {
+        self.matrix.nrows()
+    }
 
     /// Number of columns (domain dimension).
-    pub fn ncols(&self) -> usize { self.matrix.ncols() }
+    pub fn ncols(&self) -> usize {
+        self.matrix.ncols()
+    }
 
     /// Compute the operator norm: ‖T‖ = sup_{‖x‖=1} ‖Tx‖.
     /// Estimated via sampling over unit vectors.
@@ -65,7 +76,9 @@ impl BoundedOperator {
                 v[i] = 0.0;
             }
             // Also try all-ones
-            for i in 0..n { v[i] = 1.0; }
+            for i in 0..n {
+                v[i] = 1.0;
+            }
             let norm = compute_norm(&v, &self.domain_norm);
             if norm > 1e-10 {
                 let unit = &v / norm;
@@ -89,7 +102,11 @@ impl BoundedOperator {
             return Err("Dimension mismatch for composition".into());
         }
         let product = &self.matrix * &other.matrix;
-        Ok(BoundedOperator::new(product, other.domain_norm.clone(), self.codomain_norm.clone()))
+        Ok(BoundedOperator::new(
+            product,
+            other.domain_norm.clone(),
+            self.codomain_norm.clone(),
+        ))
     }
 
     /// Add two operators (must have same dimensions).
@@ -124,7 +141,13 @@ impl BoundedOperator {
     }
 
     /// Verify linearity: T(αx + βy) = αT(x) + βT(y).
-    pub fn verify_linearity(&self, x: &DVector<f64>, y: &DVector<f64>, alpha: f64, beta: f64) -> bool {
+    pub fn verify_linearity(
+        &self,
+        x: &DVector<f64>,
+        y: &DVector<f64>,
+        alpha: f64,
+        beta: f64,
+    ) -> bool {
         let lhs = self.apply(&(x * alpha + y * beta));
         let rhs = self.apply(x) * alpha + self.apply(y) * beta;
         (lhs - rhs).iter().all(|v| v.abs() < 1e-10)
@@ -192,11 +215,13 @@ mod tests {
     fn test_composition() {
         let a = BoundedOperator::new(
             DMatrix::from_row_slice(2, 2, &[1.0, 0.0, 0.0, 2.0]),
-            NormType::L2, NormType::L2,
+            NormType::L2,
+            NormType::L2,
         );
         let b = BoundedOperator::new(
             DMatrix::from_row_slice(2, 2, &[2.0, 0.0, 0.0, 3.0]),
-            NormType::L2, NormType::L2,
+            NormType::L2,
+            NormType::L2,
         );
         let c = a.compose(&b).unwrap();
         assert_relative_eq!(c.matrix[(0, 0)], 2.0);

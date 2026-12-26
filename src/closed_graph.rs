@@ -1,9 +1,9 @@
 //! Closed graph theorem: closed graph ↔ bounded.
 
-use nalgebra::{DMatrix, DVector};
-use serde::{Serialize, Deserialize};
-use crate::bounded_operator::BoundedOperator;
 use crate::banach_space::NormType;
+use crate::bounded_operator::BoundedOperator;
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// A linear operator with its graph: G(T) = {(x, Tx) : x ∈ X}.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -15,7 +15,11 @@ pub struct GraphOperator {
 
 impl GraphOperator {
     pub fn new(matrix: DMatrix<f64>, domain_norm: NormType, codomain_norm: NormType) -> Self {
-        Self { matrix, domain_norm, codomain_norm }
+        Self {
+            matrix,
+            domain_norm,
+            codomain_norm,
+        }
     }
 
     /// Apply the operator.

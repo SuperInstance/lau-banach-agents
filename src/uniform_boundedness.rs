@@ -1,9 +1,9 @@
 //! Uniform boundedness principle: pointwise bounded → uniformly bounded.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
+use crate::banach_space::{compute_norm, NormType};
 use crate::bounded_operator::BoundedOperator;
-use crate::banach_space::{NormType, compute_norm};
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// A family of bounded linear operators.
 #[derive(Debug, Clone, Serialize, Deserialize)]

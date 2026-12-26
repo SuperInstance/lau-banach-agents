@@ -1,8 +1,8 @@
 //! Hahn-Banach theorem: extend linear functionals (separation theorem).
 
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
 use crate::banach_space::NormType;
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// A bounded linear functional f: X → ℝ.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -14,7 +14,10 @@ pub struct LinearFunctional {
 
 impl LinearFunctional {
     pub fn new(coefficients: Vec<f64>, norm_type: NormType) -> Self {
-        Self { coefficients: DVector::from_vec(coefficients), norm_type }
+        Self {
+            coefficients: DVector::from_vec(coefficients),
+            norm_type,
+        }
     }
 
     /// Evaluate f(x) = cᵀx.
@@ -28,7 +31,10 @@ impl LinearFunctional {
         match &self.norm_type {
             NormType::L1 => {
                 // Dual of L1 is LInf
-                self.coefficients.iter().map(|c| c.abs()).fold(0.0_f64, f64::max)
+                self.coefficients
+                    .iter()
+                    .map(|c| c.abs())
+                    .fold(0.0_f64, f64::max)
             }
             NormType::L2 | NormType::Lp(_) => {
                 // For Lp, the dual norm is computed via the Riesz representative
@@ -82,14 +88,18 @@ pub struct ConvexSet {
 
 impl ConvexSet {
     pub fn new(halfspaces_a: Vec<DVector<f64>>, halfspaces_b: Vec<f64>) -> Self {
-        Self { halfspaces_a, halfspaces_b }
+        Self {
+            halfspaces_a,
+            halfspaces_b,
+        }
     }
 
     /// Check if a point is in the convex set.
     pub fn contains(&self, x: &DVector<f64>) -> bool {
-        self.halfspaces_a.iter().zip(&self.halfspaces_b).all(|(a, b)| {
-            a.dot(x) <= *b + 1e-10
-        })
+        self.halfspaces_a
+            .iter()
+            .zip(&self.halfspaces_b)
+            .all(|(a, b)| a.dot(x) <= *b + 1e-10)
     }
 }
 
@@ -102,7 +112,11 @@ pub fn separate_convex_sets(
     // The separating hyperplane is perpendicular to the line connecting centers
     let diff = b_center - a_center;
     let norm = diff.norm();
-    let normal = if norm > 1e-10 { &diff / norm } else { diff.clone() };
+    let normal = if norm > 1e-10 {
+        &diff / norm
+    } else {
+        diff.clone()
+    };
 
     let f = LinearFunctional {
         coefficients: normal,

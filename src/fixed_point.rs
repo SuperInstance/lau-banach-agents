@@ -1,9 +1,9 @@
 //! Banach fixed point theorem: contractions have unique fixed points.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
-use crate::banach_space::{BanachElement, NormType, compute_norm};
+use crate::banach_space::{compute_norm, BanachElement, NormType};
 use crate::bounded_operator::BoundedOperator;
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// Result of a fixed point iteration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,7 +31,11 @@ pub struct ContractionMapping {
 
 impl ContractionMapping {
     pub fn new(matrix: DMatrix<f64>, bias: DVector<f64>, norm_type: NormType) -> Self {
-        Self { matrix, bias, norm_type }
+        Self {
+            matrix,
+            bias,
+            norm_type,
+        }
     }
 
     /// Apply the contraction: T(x) = Ax + b.
@@ -42,7 +46,11 @@ impl ContractionMapping {
     /// Compute the contraction constant (operator norm of the matrix part).
     /// For T to be a contraction, this must be < 1.
     pub fn contraction_constant(&self) -> f64 {
-        let op = BoundedOperator::new(self.matrix.clone(), self.norm_type.clone(), self.norm_type.clone());
+        let op = BoundedOperator::new(
+            self.matrix.clone(),
+            self.norm_type.clone(),
+            self.norm_type.clone(),
+        );
         op.operator_norm_l2()
     }
 

@@ -1,9 +1,9 @@
 //! Dual space: B(X*) = space of bounded linear functionals.
 
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
 use crate::banach_space::NormType;
 use crate::hahn_banach::LinearFunctional;
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// The dual space X* of a Banach space X.
 /// Consists of all bounded linear functionals f: X → ℝ.
@@ -15,7 +15,10 @@ pub struct DualSpace {
 
 impl DualSpace {
     pub fn new(dimension: usize, norm_type: NormType) -> Self {
-        Self { dimension, norm_type }
+        Self {
+            dimension,
+            norm_type,
+        }
     }
 
     /// A functional in the dual space.

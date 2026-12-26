@@ -1,8 +1,8 @@
 //! Open mapping theorem: surjective bounded operators are open maps.
 
-use nalgebra::{DMatrix, DVector};
-use crate::bounded_operator::BoundedOperator;
 use crate::banach_space::NormType;
+use crate::bounded_operator::BoundedOperator;
+use nalgebra::{DMatrix, DVector};
 
 /// Verify the open mapping theorem: if T: X → Y is a surjective bounded linear
 /// operator between Banach spaces, then T is an open map (maps open sets to open sets).
@@ -19,7 +19,8 @@ pub fn verify_open_mapping(operator: &BoundedOperator) -> OpenMappingResult {
     // This means: there exists δ > 0 such that δ·B_Y ⊂ T(B_X)
     let min_singular = {
         let svd = operator.matrix.clone().svd(false, false);
-        svd.singular_values.iter()
+        svd.singular_values
+            .iter()
             .filter(|s| **s > 1e-10)
             .fold(f64::INFINITY, |a, &b| a.min(b))
     };
@@ -52,7 +53,11 @@ pub fn bounded_inverse(operator: &BoundedOperator) -> Option<f64> {
     }
 
     let svd = operator.matrix.clone().svd(false, false);
-    let min_sv = svd.singular_values.iter().cloned().fold(f64::INFINITY, f64::min);
+    let min_sv = svd
+        .singular_values
+        .iter()
+        .cloned()
+        .fold(f64::INFINITY, f64::min);
 
     if min_sv < 1e-10 {
         return None;

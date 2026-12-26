@@ -1,9 +1,9 @@
 //! Weak topology: convergence in dual pairing.
 
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
-use crate::banach_space::{BanachElement, NormType, compute_norm};
+use crate::banach_space::{compute_norm, BanachElement, NormType};
 use crate::hahn_banach::LinearFunctional;
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// Weak convergence: x_n → x weakly iff f(x_n) → f(x) for all f ∈ X*.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -56,9 +56,9 @@ pub fn check_strong_convergence(
     }
     let n = sequence.len();
     let tail_start = n.saturating_sub(5);
-    sequence[tail_start..].iter().all(|elem| {
-        elem.distance(limit).unwrap_or(f64::INFINITY) < epsilon
-    })
+    sequence[tail_start..]
+        .iter()
+        .all(|elem| elem.distance(limit).unwrap_or(f64::INFINITY) < epsilon)
 }
 
 /// Verify: strong convergence implies weak convergence.

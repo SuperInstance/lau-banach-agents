@@ -1,7 +1,7 @@
 //! Banach space: complete normed vector space.
 
-use nalgebra::{DVector, DMatrix, RealField};
-use serde::{Serialize, Deserialize};
+use nalgebra::{DMatrix, DVector, RealField};
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// A norm type for Banach spaces.
@@ -30,7 +30,10 @@ pub struct BanachElement {
 
 impl BanachElement {
     pub fn new(data: Vec<f64>, norm_type: NormType) -> Self {
-        Self { data: DVector::from_vec(data), norm_type }
+        Self {
+            data: DVector::from_vec(data),
+            norm_type,
+        }
     }
 
     pub fn dimension(&self) -> usize {
@@ -44,7 +47,10 @@ impl BanachElement {
 
     /// Zero element in the same space.
     pub fn zero(dim: usize, norm_type: NormType) -> Self {
-        Self { data: DVector::zeros(dim), norm_type }
+        Self {
+            data: DVector::zeros(dim),
+            norm_type,
+        }
     }
 
     /// Add two elements (must have same dimension).

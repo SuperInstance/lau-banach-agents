@@ -1,9 +1,9 @@
 //! Application: Banach fixed point theorem for iterative agent learning convergence.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
 use crate::banach_space::NormType;
 use crate::fixed_point::{ContractionMapping, FixedPointResult};
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// An agent that learns by iterating a contraction mapping.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,11 +57,9 @@ impl LearningAgent {
 
     /// Train until convergence.
     pub fn train(&mut self, max_iterations: usize, tolerance: f64) -> FixedPointResult {
-        let result = self.learning_map.find_fixed_point(
-            &self.parameters,
-            max_iterations,
-            tolerance,
-        );
+        let result =
+            self.learning_map
+                .find_fixed_point(&self.parameters, max_iterations, tolerance);
         self.parameters = result.fixed_point.clone();
         result
     }
@@ -141,7 +139,10 @@ pub fn verify_convergence_theorem(
     let error_bound_holds = result.final_error <= theoretical_bound + tolerance * 100.0;
 
     // Check monotone convergence (errors decrease)
-    let rate_monotone = result.error_history.windows(2).all(|w| w[0] >= w[1] - 1e-12);
+    let rate_monotone = result
+        .error_history
+        .windows(2)
+        .all(|w| w[0] >= w[1] - 1e-12);
 
     ConvergenceVerification {
         is_contraction: true,
