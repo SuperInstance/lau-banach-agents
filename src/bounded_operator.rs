@@ -28,7 +28,7 @@ impl BoundedOperator {
     /// Apply to a BanachElement.
     pub fn apply_element(&self, x: &BanachElement) -> BanachElement {
         let result = self.apply(&x.data);
-        BanachElement { data: result, norm_type: self.codomain_norm.clone() }
+        BanachElement { data: result, norm_type: self.codomain_norm }
     }
 
     /// Number of rows (codomain dimension).
@@ -89,7 +89,7 @@ impl BoundedOperator {
             return Err("Dimension mismatch for composition".into());
         }
         let product = &self.matrix * &other.matrix;
-        Ok(BoundedOperator::new(product, other.domain_norm.clone(), self.codomain_norm.clone()))
+        Ok(BoundedOperator::new(product, other.domain_norm, self.codomain_norm))
     }
 
     /// Add two operators (must have same dimensions).
@@ -99,8 +99,8 @@ impl BoundedOperator {
         }
         Ok(BoundedOperator::new(
             &self.matrix + &other.matrix,
-            self.domain_norm.clone(),
-            self.codomain_norm.clone(),
+            self.domain_norm,
+            self.codomain_norm,
         ))
     }
 
@@ -108,14 +108,14 @@ impl BoundedOperator {
     pub fn scale(&self, scalar: f64) -> BoundedOperator {
         BoundedOperator::new(
             self.matrix.scale(scalar),
-            self.domain_norm.clone(),
-            self.codomain_norm.clone(),
+            self.domain_norm,
+            self.codomain_norm,
         )
     }
 
     /// Identity operator.
     pub fn identity(n: usize, norm: NormType) -> Self {
-        Self::new(DMatrix::identity(n, n), norm.clone(), norm)
+        Self::new(DMatrix::identity(n, n), norm, norm)
     }
 
     /// Zero operator.

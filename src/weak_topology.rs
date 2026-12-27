@@ -1,8 +1,7 @@
 //! Weak topology: convergence in dual pairing.
 
-use nalgebra::DVector;
 use serde::{Serialize, Deserialize};
-use crate::banach_space::{BanachElement, NormType, compute_norm};
+use crate::banach_space::{BanachElement, NormType};
 use crate::hahn_banach::LinearFunctional;
 
 /// Weak convergence: x_n → x weakly iff f(x_n) → f(x) for all f ∈ X*.
