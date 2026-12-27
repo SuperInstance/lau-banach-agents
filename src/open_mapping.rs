@@ -1,8 +1,6 @@
 //! Open mapping theorem: surjective bounded operators are open maps.
 
-use nalgebra::{DMatrix, DVector};
 use crate::bounded_operator::BoundedOperator;
-use crate::banach_space::NormType;
 
 /// Verify the open mapping theorem: if T: X → Y is a surjective bounded linear
 /// operator between Banach spaces, then T is an open map (maps open sets to open sets).
@@ -66,6 +64,9 @@ pub fn bounded_inverse(operator: &BoundedOperator) -> Option<f64> {
 mod tests {
     use super::*;
     use approx::assert_relative_eq;
+    use nalgebra::DMatrix;
+
+    use crate::banach_space::NormType;
 
     #[test]
     fn test_surjective_operator_is_open() {

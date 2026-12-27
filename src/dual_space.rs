@@ -70,7 +70,7 @@ pub fn annihilator(
             .map(|i| {
                 let mut coeffs = vec![0.0; dimension];
                 coeffs[i] = 1.0;
-                LinearFunctional::new(coeffs, norm_type.clone())
+                LinearFunctional::new(coeffs, norm_type)
             })
             .collect();
     }
@@ -101,7 +101,7 @@ pub fn annihilator(
                 coeffs[row] = vt[(n - nullity + col, row)];
             }
         }
-        annihilators.push(LinearFunctional::new(coeffs, norm_type.clone()));
+        annihilators.push(LinearFunctional::new(coeffs, norm_type));
     }
 
     annihilators

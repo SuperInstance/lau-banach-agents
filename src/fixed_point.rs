@@ -2,7 +2,7 @@
 
 use nalgebra::{DVector, DMatrix};
 use serde::{Serialize, Deserialize};
-use crate::banach_space::{BanachElement, NormType, compute_norm};
+use crate::banach_space::{NormType, compute_norm};
 use crate::bounded_operator::BoundedOperator;
 
 /// Result of a fixed point iteration.
@@ -42,7 +42,7 @@ impl ContractionMapping {
     /// Compute the contraction constant (operator norm of the matrix part).
     /// For T to be a contraction, this must be < 1.
     pub fn contraction_constant(&self) -> f64 {
-        let op = BoundedOperator::new(self.matrix.clone(), self.norm_type.clone(), self.norm_type.clone());
+        let op = BoundedOperator::new(self.matrix.clone(), self.norm_type, self.norm_type);
         op.operator_norm_l2()
     }
 

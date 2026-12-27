@@ -61,8 +61,8 @@ impl GraphOperator {
     pub fn verify_closed_graph_theorem(&self) -> ClosedGraphResult {
         let op = BoundedOperator::new(
             self.matrix.clone(),
-            self.domain_norm.clone(),
-            self.codomain_norm.clone(),
+            self.domain_norm,
+            self.codomain_norm,
         );
         let op_norm = op.operator_norm_l2();
 

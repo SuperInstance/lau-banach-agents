@@ -1,6 +1,6 @@
 //! Spectral theory: spectrum of bounded operators, spectral radius formula.
 
-use nalgebra::{DMatrix, DVector, ComplexField};
+use nalgebra::DMatrix;
 use serde::{Serialize, Deserialize};
 use crate::bounded_operator::BoundedOperator;
 use crate::banach_space::NormType;
@@ -90,6 +90,7 @@ impl SpectralAnalysis {
 mod tests {
     use super::*;
     use approx::assert_relative_eq;
+    use nalgebra::DVector;
 
     #[test]
     fn test_eigenvalues_diagonal() {

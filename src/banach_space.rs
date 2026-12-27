@@ -1,8 +1,7 @@
 //! Banach space: complete normed vector space.
 
-use nalgebra::{DVector, DMatrix, RealField};
+use nalgebra::DVector;
 use serde::{Serialize, Deserialize};
-use std::fmt;
 
 /// A norm type for Banach spaces.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -54,7 +53,7 @@ impl BanachElement {
         }
         Ok(Self {
             data: &self.data + &other.data,
-            norm_type: self.norm_type.clone(),
+            norm_type: self.norm_type,
         })
     }
 
@@ -62,7 +61,7 @@ impl BanachElement {
     pub fn scale(&self, scalar: f64) -> Self {
         Self {
             data: &self.data * scalar,
-            norm_type: self.norm_type.clone(),
+            norm_type: self.norm_type,
         }
     }
 
@@ -73,7 +72,7 @@ impl BanachElement {
         }
         Ok(Self {
             data: &self.data - &other.data,
-            norm_type: self.norm_type.clone(),
+            norm_type: self.norm_type,
         })
     }
 

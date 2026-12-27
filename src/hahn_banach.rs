@@ -55,12 +55,12 @@ impl LinearFunctional {
     pub fn extend(&self, full_dimension: usize, bound: f64) -> LinearFunctional {
         let k = self.coefficients.nrows();
         let mut extended = vec![0.0; full_dimension];
-        for i in 0..k.min(full_dimension) {
-            extended[i] = self.coefficients[i];
+        for (i, item) in extended.iter_mut().enumerate().take(k.min(full_dimension)) {
+            *item = self.coefficients[i];
         }
         // For remaining dimensions, choose values that don't exceed the bound
         // Use minimal extension (zero padding preserves the norm bound)
-        let extended_func = LinearFunctional::new(extended, self.norm_type.clone());
+        let extended_func = LinearFunctional::new(extended, self.norm_type);
         // Verify the extension doesn't exceed the bound
         assert!(
             extended_func.dual_norm() <= bound + 1e-10,
