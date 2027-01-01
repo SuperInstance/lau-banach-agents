@@ -1,9 +1,9 @@
 //! Application: Banach fixed point theorem for iterative agent learning convergence.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
 use crate::banach_space::NormType;
 use crate::fixed_point::{ContractionMapping, FixedPointResult};
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// An agent that learns by iterating a contraction mapping.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,8 +29,18 @@ impl LearningAgent {
     ) -> Self {
         let n = initial_params.len();
         let identity = DMatrix::identity(n, n);
-        let a = &identity - &gradient_matrix.scale(learning_rate);
-        let b = target.scale(learning_rate);
+        // sizes that do not fit give a map that is not known to contract
+        let (a, b) = if gradient_matrix.shape() == (n, n) && target.len() == n {
+            (
+                &identity - &gradient_matrix.scale(learning_rate),
+                target.scale(learning_rate),
+            )
+        } else {
+            (
+                DMatrix::from_element(n, n, f64::NAN),
+                DVector::from_element(n, f64::NAN),
+            )
+        };
 
         let learning_map = ContractionMapping::new(a, b, NormType::L2);
 
@@ -57,11 +67,9 @@ impl LearningAgent {
 
     /// Train until convergence.
     pub fn train(&mut self, max_iterations: usize, tolerance: f64) -> FixedPointResult {
-        let result = self.learning_map.find_fixed_point(
-            &self.parameters,
-            max_iterations,
-            tolerance,
-        );
+        let result =
+            self.learning_map
+                .find_fixed_point(&self.parameters, max_iterations, tolerance);
         self.parameters = result.fixed_point.clone();
         result
     }
@@ -85,7 +93,7 @@ impl MultiAgentSystem {
 
     /// Check if all agents converge (all are contractive).
     pub fn all_converge(&self) -> bool {
-        self.agents.iter().all(|a| a.is_contractive())
+        !self.agents.is_empty() && self.agents.iter().all(|a| a.is_contractive())
     }
 
     /// Compute the joint contraction rate (max of individual rates).
@@ -93,7 +101,7 @@ impl MultiAgentSystem {
         self.agents
             .iter()
             .map(|a| a.learning_map.contraction_constant())
-            .fold(0.0_f64, f64::max)
+            .fold(0.0_f64, |a, b| if b.is_nan() { b } else { a.max(b) })
     }
 
     /// Train all agents and return results.
@@ -141,7 +149,10 @@ pub fn verify_convergence_theorem(
     let error_bound_holds = result.final_error <= theoretical_bound + tolerance * 100.0;
 
     // Check monotone convergence (errors decrease)
-    let rate_monotone = result.error_history.windows(2).all(|w| w[0] >= w[1] - 1e-12);
+    let rate_monotone = result
+        .error_history
+        .windows(2)
+        .all(|w| w[0] >= w[1] - 1e-12);
 
     ConvergenceVerification {
         is_contraction: true,

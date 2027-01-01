@@ -1,8 +1,8 @@
 //! Weak topology: convergence in dual pairing.
 
-use serde::{Serialize, Deserialize};
 use crate::banach_space::{BanachElement, NormType};
 use crate::hahn_banach::LinearFunctional;
+use serde::{Deserialize, Serialize};
 
 /// Weak convergence: x_n → x weakly iff f(x_n) → f(x) for all f ∈ X*.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,8 +23,8 @@ impl WeakConvergence {
         functionals: &[LinearFunctional],
         epsilon: f64,
     ) -> bool {
-        if self.sequence.len() < 2 {
-            return true;
+        if self.sequence.is_empty() || functionals.is_empty() {
+            return false;
         }
 
         // Check that for each functional, f(x_n) converges to f(x)
@@ -35,7 +35,7 @@ impl WeakConvergence {
             let limit_val = f.evaluate(&limit.data);
             for elem in &self.sequence[tail_start..] {
                 let val = f.evaluate(&elem.data);
-                if (val - limit_val).abs() >= epsilon {
+                if !((val - limit_val).abs() < epsilon) {
                     return false;
                 }
             }
@@ -51,13 +51,13 @@ pub fn check_strong_convergence(
     epsilon: f64,
 ) -> bool {
     if sequence.is_empty() {
-        return true;
+        return false;
     }
     let n = sequence.len();
     let tail_start = n.saturating_sub(5);
-    sequence[tail_start..].iter().all(|elem| {
-        elem.distance(limit).unwrap_or(f64::INFINITY) < epsilon
-    })
+    sequence[tail_start..]
+        .iter()
+        .all(|elem| elem.distance(limit).unwrap_or(f64::INFINITY) < epsilon)
 }
 
 /// Verify: strong convergence implies weak convergence.

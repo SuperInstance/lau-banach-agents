@@ -15,28 +15,35 @@
 //! - Spectral theory for bounded operators
 //! - Application: iterative agent learning convergence
 
+// `!(x >= 1.0)` is used on purpose: it also rejects NaN
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
+pub mod agent_learning;
 pub mod banach_space;
 pub mod bounded_operator;
+pub mod closed_graph;
+pub mod dual_space;
 pub mod fixed_point;
 pub mod hahn_banach;
 pub mod open_mapping;
-pub mod closed_graph;
-pub mod uniform_boundedness;
-pub mod dual_space;
-pub mod weak_topology;
 pub mod riesz_representation;
 pub mod spectral;
-pub mod agent_learning;
+pub mod uniform_boundedness;
+pub mod weak_topology;
 
+pub use agent_learning::*;
 pub use banach_space::*;
 pub use bounded_operator::*;
+pub use closed_graph::*;
+pub use dual_space::*;
 pub use fixed_point::*;
 pub use hahn_banach::*;
 pub use open_mapping::*;
-pub use closed_graph::*;
-pub use uniform_boundedness::*;
-pub use dual_space::*;
-pub use weak_topology::*;
 pub use riesz_representation::*;
 pub use spectral::*;
-pub use agent_learning::*;
+pub use uniform_boundedness::*;
+pub use weak_topology::*;

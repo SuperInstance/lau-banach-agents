@@ -1,9 +1,10 @@
 //! Riesz representation: identify dual of Lᵖ as Lᵍ (1/p + 1/q = 1).
 
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use crate::banach_space::compute_norm;
 use crate::banach_space::NormType;
 use crate::hahn_banach::LinearFunctional;
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// Riesz representation theorem for Lᵖ spaces.
 /// Every bounded linear functional f on Lᵖ can be represented as:
@@ -45,17 +46,10 @@ impl RieszRepresentation {
     pub fn verify_norm_equality(&self) -> bool {
         let f_norm = self.representing_element.dual_norm();
         // For discrete Lᵖ, the dual norm is the Lᵍ norm of coefficients
-        let q_norm = match self.conjugate_exponent {
-            q if q.is_infinite() => {
-                // LInf norm
-                self.representing_element.coefficients.iter().map(|c| c.abs()).fold(0.0_f64, f64::max)
-            }
-            q => {
-                let sum: f64 = self.representing_element.coefficients.iter()
-                    .map(|c| c.abs().powf(q)).sum();
-                sum.powf(1.0 / q)
-            }
-        };
+        let q_norm = compute_norm(
+            &self.representing_element.coefficients,
+            &NormType::Lp(self.conjugate_exponent),
+        );
         (f_norm - q_norm).abs() < 1e-8
     }
 }
@@ -76,11 +70,13 @@ pub fn verify_lp_duality(p: f64, coefficients: &[f64]) -> bool {
 
 /// Hölder's inequality: |∑ xᵢyᵢ| ≤ ‖x‖_p · ‖y‖_q where 1/p + 1/q = 1.
 pub fn holder_inequality(x: &DVector<f64>, y: &DVector<f64>, p: f64) -> bool {
+    if x.len() != y.len() || !(p >= 1.0) {
+        return false;
+    }
     let q = RieszRepresentation::conjugate_exponent(p);
-    let inner: f64 = x.iter().zip(y.iter()).map(|(a, b)| a * b).sum::<f64>().abs();
-    let xp = x.iter().map(|v| v.abs().powf(p)).sum::<f64>().powf(1.0 / p);
-    let yq = y.iter().map(|v| v.abs().powf(q)).sum::<f64>().powf(1.0 / q);
-    inner <= xp * yq + 1e-10
+    let inner = x.dot(y).abs();
+    let bound = compute_norm(x, &NormType::Lp(p)) * compute_norm(y, &NormType::Lp(q));
+    inner <= bound * (1.0 + 1e-10) + 1e-10
 }
 
 #[cfg(test)]

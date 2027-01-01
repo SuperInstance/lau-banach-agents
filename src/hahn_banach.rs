@@ -1,8 +1,9 @@
 //! Hahn-Banach theorem: extend linear functionals (separation theorem).
 
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use crate::banach_space::compute_norm;
 use crate::banach_space::NormType;
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// A bounded linear functional f: X → ℝ.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -14,61 +15,48 @@ pub struct LinearFunctional {
 
 impl LinearFunctional {
     pub fn new(coefficients: Vec<f64>, norm_type: NormType) -> Self {
-        Self { coefficients: DVector::from_vec(coefficients), norm_type }
+        Self {
+            coefficients: DVector::from_vec(coefficients),
+            norm_type,
+        }
     }
 
-    /// Evaluate f(x) = cᵀx.
+    /// Evaluate the functional: f(x) = Σ c_i x_i. NaN if the size is wrong.
     pub fn evaluate(&self, x: &DVector<f64>) -> f64 {
+        if x.len() != self.coefficients.len() {
+            return f64::NAN;
+        }
         self.coefficients.dot(x)
     }
 
-    /// Compute the dual norm of this functional.
-    /// ‖f‖ = sup_{‖x‖=1} |f(x)|.
+    /// The norm of the functional on the space with norm `norm_type`, which is
+    /// the conjugate norm of its coefficients.
     pub fn dual_norm(&self) -> f64 {
-        match &self.norm_type {
-            NormType::L1 => {
-                // Dual of L1 is LInf
-                self.coefficients.iter().map(|c| c.abs()).fold(0.0_f64, f64::max)
-            }
-            NormType::L2 | NormType::Lp(_) => {
-                // For Lp, the dual norm is computed via the Riesz representative
-                if let NormType::Lp(p) = &self.norm_type {
-                    let q = 1.0 / (1.0 - 1.0 / p);
-                    let sum: f64 = self.coefficients.iter().map(|c| c.abs().powf(q)).sum();
-                    sum.powf(1.0 / q)
-                } else {
-                    self.coefficients.iter().map(|c| c * c).sum::<f64>().sqrt()
-                }
-            }
-            NormType::LInf => {
-                // Dual of LInf is L1
-                self.coefficients.iter().map(|c| c.abs()).sum()
-            }
-        }
+        let dual = match self.norm_type {
+            NormType::L1 => NormType::LInf,
+            NormType::L2 => NormType::L2,
+            NormType::LInf => NormType::L1,
+            NormType::Lp(p) if p >= 1.0 => NormType::Lp(1.0 / (1.0 - 1.0 / p)),
+            NormType::Lp(_) => return f64::NAN,
+        };
+        compute_norm(&self.coefficients, &dual)
     }
 
-    /// Extend a functional defined on a subspace to the whole space,
-    /// preserving the norm. (Hahn-Banach extension theorem.)
-    ///
-    /// Given f defined on subspace spanned by first k basis vectors,
-    /// extend to full n-dimensional space.
-    pub fn extend(&self, full_dimension: usize, bound: f64) -> LinearFunctional {
-        let k = self.coefficients.nrows();
-        let mut extended = vec![0.0; full_dimension];
-        for (i, item) in extended.iter_mut().enumerate().take(k.min(full_dimension)) {
-            *item = self.coefficients[i];
+    /// Extend by zeros to `full_dimension`, which keeps the dual norm. An
+    /// error if that would drop coefficients, the norm exceeds `bound`, or the
+    /// dimension is above a million.
+    pub fn extend(&self, full_dimension: usize, bound: f64) -> Result<LinearFunctional, String> {
+        let k = self.coefficients.len();
+        if full_dimension < k || full_dimension > 1_000_000 {
+            return Err("cannot extend to that dimension".into());
         }
-        // For remaining dimensions, choose values that don't exceed the bound
-        // Use minimal extension (zero padding preserves the norm bound)
-        let extended_func = LinearFunctional::new(extended, self.norm_type);
-        // Verify the extension doesn't exceed the bound
-        assert!(
-            extended_func.dual_norm() <= bound + 1e-10,
-            "Extension violated bound: {} > {}",
-            extended_func.dual_norm(),
-            bound
-        );
-        extended_func
+        let mut extended: Vec<f64> = self.coefficients.iter().copied().collect();
+        extended.resize(full_dimension, 0.0);
+        let f = LinearFunctional::new(extended, self.norm_type);
+        if !(f.dual_norm() <= bound + 1e-10) {
+            return Err(format!("norm {} exceeds the bound {bound}", f.dual_norm()));
+        }
+        Ok(f)
     }
 }
 
@@ -82,27 +70,43 @@ pub struct ConvexSet {
 
 impl ConvexSet {
     pub fn new(halfspaces_a: Vec<DVector<f64>>, halfspaces_b: Vec<f64>) -> Self {
-        Self { halfspaces_a, halfspaces_b }
+        Self {
+            halfspaces_a,
+            halfspaces_b,
+        }
     }
 
     /// Check if a point is in the convex set.
     pub fn contains(&self, x: &DVector<f64>) -> bool {
-        self.halfspaces_a.iter().zip(&self.halfspaces_b).all(|(a, b)| {
-            a.dot(x) <= *b + 1e-10
-        })
+        self.halfspaces_a.len() == self.halfspaces_b.len()
+            && self.halfspaces_a.iter().all(|a| a.len() == x.len())
+            && self
+                .halfspaces_a
+                .iter()
+                .zip(&self.halfspaces_b)
+                .all(|(a, b)| a.dot(x) <= *b + 1e-10)
     }
 }
 
-/// Hahn-Banach separation: given two disjoint convex sets, find a separating hyperplane.
-/// Returns (f, α) such that f(x) ≤ α for all x in A and f(y) > α for all y in B.
+/// The hyperplane halfway between two points. It separates two sets only if
+/// each set lies on its own side, which is not checked.
 pub fn separate_convex_sets(
     a_center: &DVector<f64>,
     b_center: &DVector<f64>,
 ) -> (LinearFunctional, f64) {
+    if a_center.len() != b_center.len() || a_center == b_center {
+        // nothing separates a point from itself
+        let zero = LinearFunctional::new(vec![0.0; a_center.len()], NormType::L2);
+        return (zero, f64::NAN);
+    }
     // The separating hyperplane is perpendicular to the line connecting centers
     let diff = b_center - a_center;
     let norm = diff.norm();
-    let normal = if norm > 1e-10 { &diff / norm } else { diff.clone() };
+    let normal = if norm > 1e-10 {
+        &diff / norm
+    } else {
+        diff.clone()
+    };
 
     let f = LinearFunctional {
         coefficients: normal,
@@ -124,6 +128,9 @@ pub fn verify_extension(
     subspace_dim: usize,
 ) -> bool {
     // Check agreement on subspace
+    if subspace_dim > original.coefficients.len() || subspace_dim > extended.coefficients.len() {
+        return false;
+    }
     for i in 0..subspace_dim {
         if (original.coefficients[i] - extended.coefficients[i]).abs() > 1e-10 {
             return false;
@@ -169,7 +176,7 @@ mod tests {
     fn test_hahn_banach_extension() {
         let f = LinearFunctional::new(vec![1.0, 2.0], NormType::L2);
         let bound = f.dual_norm() * 2.0; // generous bound
-        let extended = f.extend(4, bound);
+        let extended = f.extend(4, bound).unwrap();
         assert_eq!(extended.coefficients.nrows(), 4);
         assert_eq!(extended.coefficients[0], 1.0);
         assert_eq!(extended.coefficients[1], 2.0);
@@ -179,7 +186,7 @@ mod tests {
     #[test]
     fn test_verify_extension() {
         let original = LinearFunctional::new(vec![1.0, 2.0], NormType::L2);
-        let extended = original.extend(4, original.dual_norm() + 0.1);
+        let extended = original.extend(4, original.dual_norm() + 0.1).unwrap();
         assert!(verify_extension(&original, &extended, 2));
     }
 
@@ -210,7 +217,7 @@ mod tests {
     fn test_extension_preserves_norm_bound() {
         let f = LinearFunctional::new(vec![3.0], NormType::L2);
         let bound = f.dual_norm() + 1.0;
-        let ext = f.extend(3, bound);
+        let ext = f.extend(3, bound).unwrap();
         assert!(ext.dual_norm() <= bound + 1e-10);
     }
 }

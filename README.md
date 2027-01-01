@@ -1,10 +1,12 @@
-# lau-banach-agents
+# lau-banach-agents: finite-dimensional matrix illustrations of functional analysis
+
+Every space here is R^n and every operator a matrix, so theorems that are deep in infinite dimensions (closed graph, open mapping, uniform boundedness, reflexivity) are plain facts here and the checks for them mostly restate that. Operator norms are exact where listed below and `NaN` (not known) otherwise.
 
 **Banach space theory for agents — a functional analysis framework in Rust.**
 
-A crate that turns the pillars of functional analysis — Banach's fixed-point theorem, Hahn–Banach separation, the open mapping theorem, the closed graph theorem, the uniform boundedness principle, Riesz representation, and spectral theory — into composable, tested Rust abstractions. The final module ties everything together with a concrete application: proving convergence guarantees for iterative agent learning via contraction mappings.
+A crate that turns the pillars of functional analysis — Banach's fixed-point theorem, Hahn–Banach separation, the open mapping theorem, the closed graph theorem, the uniform boundedness principle, Riesz representation, and spectral theory — into composable, tested Rust abstractions. The final module ties everything together with a concrete application: checking the contraction condition for iterative agent learning via contraction mappings.
 
-96 tests. Zero dependencies beyond `nalgebra`, `serde`, and `num-complex`.
+No dependencies beyond `nalgebra`, `serde`, and `num-complex`.
 
 ---
 
@@ -13,9 +15,9 @@ A crate that turns the pillars of functional analysis — Banach's fixed-point t
 | Module | Mathematical Result | What You Get |
 |---|---|---|
 | `banach_space` | Complete normed vector spaces | `BanachElement` with L¹, L², L∞, Lᵖ norms, Cauchy sequences, completeness verification |
-| `bounded_operator` | Bounded linear operators ‖T‖ = sup‖Tx‖/‖x‖ | Matrix-backed operators, operator norms (sampling & SVD), linearity & boundedness checks, composition |
+| `bounded_operator` | Bounded linear operators ‖T‖ = sup‖Tx‖/‖x‖ | Matrix-backed operators, exact operator norms for the common norm pairs, linearity & boundedness checks, composition |
 | `fixed_point` | Banach Fixed-Point Theorem | Contraction mappings, iterative fixed-point solver, exact analytical solution, uniqueness verification |
-| `hahn_banach` | Hahn–Banach Extension & Separation | Linear functionals, norm-preserving extension, convex-set separation via hyperplanes |
+| `hahn_banach` | Hahn–Banach Extension & Separation | Linear functionals, norm-preserving extension, a hyperplane halfway between two points |
 | `open_mapping` | Open Mapping Theorem | Surjectivity check, open-map verification, bounded-inverse corollary |
 | `closed_graph` | Closed Graph Theorem | Graph matrix construction, closed-graph ↔ bounded equivalence |
 | `uniform_boundedness` | Uniform Boundedness Principle | Operator families, pointwise vs. uniform boundedness, finite-dimensional guarantee |
@@ -68,7 +70,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-lau-banach-agents = "0.1"
+lau-banach-agents = "0.2"
 ```
 
 Or use it directly:
@@ -186,7 +188,7 @@ let (functional, threshold) = separate_convex_sets(&set_a_center, &set_b_center)
 | `triangle_inequality(x, y)` | Verify ‖x+y‖ ≤ ‖x‖ + ‖y‖ |
 | `absolute_homogeneity(x, α)` | Verify ‖αx‖ = |α|‖x‖ |
 | `positive_definiteness(x)` | Verify ‖x‖ = 0 ⟺ x = 0 |
-| `verify_completeness(seq, ε)` | Check Cauchy sequence converges |
+| `verify_completeness(seq, ε)` | Are the last elements of the finite list within ε of each other? |
 
 ### `bounded_operator`
 
@@ -211,7 +213,7 @@ let (functional, threshold) = separate_convex_sets(&set_a_center, &set_b_center)
 |---|---|
 | `LinearFunctional` | f(x) = cᵀx. Methods: `evaluate()`, `dual_norm()`, `extend(dim, bound)` |
 | `ConvexSet` | Intersection of half-spaces. Method: `contains(x)` |
-| `separate_convex_sets(a, b)` | Returns separating hyperplane (functional, threshold) |
+| `separate_convex_sets(a, b)` | Hyperplane halfway between two points; does not check the sets around them |
 | `verify_extension(orig, ext, k)` | Check extension agrees on subspace & preserves norm |
 
 ### `open_mapping`
@@ -281,7 +283,7 @@ let (functional, threshold) = separate_convex_sets(&set_a_center, &set_b_center)
 
 The crate is layered:
 
-```
+```text
 agent_learning        ← Application layer (convergence guarantees)
     ↑
 fixed_point           ← Core theorem (Banach fixed-point)
@@ -295,7 +297,7 @@ open_mapping  closed_graph  uniform_boundedness                ← The "big thre
 
 ### Operator Norms
 
-For L² norms, the operator norm is computed exactly via SVD (largest singular value). For other norms, a deterministic sampling strategy evaluates candidate unit vectors and takes the maximum.
+The operator norm is exact for: domain L¹; codomain L∞; L² to L² (SVD); domain L∞ with at most 20 columns; L² to L¹ with at most 20 rows. Other pairs are not computed and give `NaN`. `contraction_constant` uses the map's own norm (for p other than 1, 2, ∞ an upper bound by interpolation).
 
 ### Fixed-Point Solver
 

@@ -1,9 +1,9 @@
 //! Uniform boundedness principle: pointwise bounded → uniformly bounded.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
+use crate::banach_space::{compute_norm, NormType};
 use crate::bounded_operator::BoundedOperator;
-use crate::banach_space::{NormType, compute_norm};
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// A family of bounded linear operators.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,6 +19,9 @@ impl OperatorFamily {
     /// Check pointwise boundedness: for each x, sup_i ‖T_i(x)‖ < ∞.
     /// We test on a finite set of test vectors.
     pub fn is_pointwise_bounded(&self, test_vectors: &[DVector<f64>], bound: f64) -> bool {
+        if test_vectors.is_empty() || self.operators.is_empty() {
+            return false;
+        }
         test_vectors.iter().all(|x| {
             self.operators.iter().all(|op| {
                 let result = op.apply(x);
@@ -32,7 +35,7 @@ impl OperatorFamily {
         self.operators
             .iter()
             .map(|op| op.operator_norm(samples))
-            .fold(0.0_f64, f64::max)
+            .fold(0.0_f64, |a, b| if b.is_nan() { b } else { a.max(b) })
     }
 
     /// The uniform boundedness principle states:
@@ -45,7 +48,7 @@ impl OperatorFamily {
         UniformBoundednessResult {
             num_operators: self.operators.len(),
             uniform_bound,
-            is_uniformly_bounded: uniform_bound.is_finite(),
+            is_uniformly_bounded: !self.operators.is_empty() && uniform_bound.is_finite(),
         }
     }
 }
